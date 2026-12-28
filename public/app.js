@@ -234,8 +234,10 @@ document.addEventListener('submit',ev=>{
  const b=Object.fromEntries(new FormData(form))
  lock(async()=>{
  switch(form.id){
- case 'auth':{
-  let {role}=await api(route,b);const dest=returnTo;returnTo='';nav(role==='admin'?'admin':dest||'home');break}
+  case 'auth':{
+   let res=await api(route,b);
+   if(route==='register'){toast('Akun berhasil didaftarkan. Silakan masuk.');nav('login');break}
+   const dest=returnTo;returnTo='';nav(res.role==='admin'?'admin':dest||'home');break}
  case 'checkout':{let o=await api('book',{...b,count:+b.count,harga:+b.harga});nav('payment/'+o.id);break}
  case 'proof':await api('proof/'+key,await readFile(b.file));toast('Bukti berhasil dikirim.');nav('order/'+key);break
  case 'review':await api('review/'+key,{accept:b.decision==='yes',note:b.note});toast(b.decision==='yes'?'Pembayaran disetujui. Tiket diterbitkan.':'Bukti ditolak.');await load();break

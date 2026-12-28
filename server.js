@@ -59,7 +59,15 @@ function review(oid,accept,note){
  ok(p,'Pembayaran sudah diproses atau bukti belum tersedia.',409);
  run('UPDATE payments SET status_pembayaran=?,catatan_penolakan=?,waktu_verifikasi=? WHERE order_id=?',accept?'disetujui':'ditolak',accept?null:str(note,3,400),Date.now(),oid);
  run('UPDATE orders SET status_pesanan=? WHERE order_id=?',accept?'terverifikasi':'ditolak',oid);
- if(accept)issue(oid)
+  if(accept)issue(oid)
+}
+function rejectReview(oid,note){
+ const p=one("SELECT * FROM payments WHERE order_id=? AND status_pembayaran='menunggu_verifikasi'",oid);
+ ok(p,'Pembayaran sudah diproses atau bukti belum tersedia.',409);
+ const details=all("SELECT category_id,jumlah FROM order_details WHERE order_id=?",oid);
+ for(const d of details)run('UPDATE ticket_categories SET kuota=kuota+? WHERE category_id=?',d.jumlah,d.category_id);
+ run("UPDATE payments SET status_pembayaran='ditolak',catatan_penolakan=?,waktu_verifikasi=? WHERE order_id=?",str(note,3,400),Date.now(),oid);
+ run("UPDATE orders SET status_pesanan='ditolak' WHERE order_id=?",oid);
 }
 function release(oid,state){
  for(const r of all("SELECT category_id,jumlah FROM order_details WHERE order_id=?",oid))
@@ -214,6 +222,7 @@ async function api(req,res,p,b){
    ok(!u,'Email sudah terdaftar. Silakan masuk.');ok(pw.length>=8,'Gunakan minimal 8 karakter.');
    const hash=await bcrypt.hash(pw,10);
    u={user_id:id(),role:'buyer'};ok(run("INSERT OR IGNORE INTO users VALUES(?,?,?,?,'buyer')",u.user_id,str(b.nama,2,64),email,hash).changes,'Email sudah terdaftar.');
+   return send({role:'buyer'});
   }else ok(u&&await bcrypt.compare(pw,u.password_hash),'Email atau kata sandi salah.',401);
   attempts.delete(email);
   const token=randomBytes(32).toString('hex');run('DELETE FROM sessions WHERE expires<=? OR token=?',Date.now(),key);
@@ -257,9 +266,12 @@ async function api(req,res,p,b){
  ok(admin,'Hanya admin yang dapat mengakses halaman ini.',403);
  if(action==='concert')return send({id:tx(()=>updateConcert(b,oid))});
  if(action==='active'){ok(typeof b.active==='boolean'&&run('UPDATE concerts SET status=? WHERE concert_id=?',b.active?'aktif':'nonaktif',oid).changes,'Konser tidak ditemukan.');return send({})}
- if(action==='review'){
-  ok(typeof b.accept==='boolean');tx(()=>review(oid,b.accept,b.note));return send({})
- }
+  if(action==='review'){
+   ok(typeof b.accept==='boolean');
+   if(b.accept) tx(()=>review(oid,true,b.note));
+   else rejectReview(oid,b.note);
+   return send({})
+  }
  if(action==='ticket'){ok(typeof b.active==='boolean'&&run('UPDATE e_tickets SET ticket_status=? WHERE ticket_id=?',b.active?'aktif':'nonaktif',oid).changes,'Kode tidak ditemukan.');return send({})}
  ok(false,'Tidak ditemukan.',404)
 }

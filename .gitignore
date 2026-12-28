@@ -1,0 +1,9 @@
+data/
+*.db*
+.env
+node_modules/
+*.log
+/output/
+/tmp/
+*.docx
+*.xlsx
